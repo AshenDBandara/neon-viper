@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <!-- YouTube Playables SDK: must load before all game code -->
+  <script src="https://www.youtube.com/game_api/v1"></script>
+
   <!-- Viewport configuration for mobile, tablet, and desktop responsiveness -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>NEON VIPER // Retro Arcade Snake</title>
+  <meta name="description" content="A neon CRT-style arcade Snake game with Chill, Arcade and Turbo modes.">
 
   <!-- Load Tailwind CSS for responsive layout and utility styling -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -293,7 +297,7 @@
 
           <!-- Overlay Subtitle / Stats -->
           <p id="overlayMessage" class="text-xs sm:text-sm text-slate-300 max-w-xs leading-relaxed mb-5">
-            Eat glowing data-cores to grow. Avoid walls &amp; your own tail!
+            Eat glowing data-cores to grow. Wrap through walls, but avoid your own tail!
           </p>
 
           <!-- New High Score Banner (Shown on Game Over if beaten) -->
@@ -405,7 +409,7 @@
      * NEON VIPER - Retro Arcade Snake Game
      * Self-contained single-file implementation with:
      * - Web Audio API retro synth sound effects + mute persistence
-     * - localStorage high score persistence (per difficulty mode or global)
+     * - localStorage fallback + YouTube Playables cloud save for high scores/preferences
      * - Responsive high-DPI HTML5 canvas with glowing neon grid & particles
      * - Input queue to prevent accidental 180-degree self-collisions on fast taps
      * - Keyboard (WASD / Arrows), touch swipe, and on-screen D-pad controls
@@ -414,6 +418,42 @@
 
     (() => {
       'use strict';
+
+      // -----------------------------------------------------------------------
+      // YOUTUBE PLAYABLES SDK BRIDGE
+      // -----------------------------------------------------------------------
+      const playableSDK = (typeof ytgame !== 'undefined' && ytgame) ? ytgame : null;
+      let playableAudioEnabled = true;
+      let firstFrameSignalled = false;
+      let gameReadySignalled = false;
+
+      function savePlayableData(data) {
+        if (!playableSDK || !playableSDK.IN_PLAYABLES_ENV) return;
+        try {
+          playableSDK.game.saveData(JSON.stringify(data));
+        } catch (err) {
+          if (playableSDK.health?.logWarning) playableSDK.health.logWarning();
+        }
+      }
+
+      async function loadPlayableData() {
+        if (!playableSDK || !playableSDK.IN_PLAYABLES_ENV) return null;
+        try {
+          const raw = await playableSDK.game.loadData();
+          if (typeof raw === 'string' && raw) return JSON.parse(raw);
+        } catch (err) {
+          if (playableSDK.health?.logWarning) playableSDK.health.logWarning();
+        }
+        return null;
+      }
+
+      function persistGamePreferences() {
+        savePlayableData({
+          highScore,
+          difficulty: difficultyKey,
+          muted: synth ? synth.muted : false
+        });
+      }
 
       // -----------------------------------------------------------------------
       // 1. CONFIGURATION & CONSTANTS
@@ -526,6 +566,7 @@
             // Ignore storage quota or privacy errors
           }
           this.syncMuteUI();
+          if (typeof persistGamePreferences === 'function') persistGamePreferences();
           if (!this.muted) {
             this.ensureContext();
             this.playUiTick();
@@ -715,6 +756,11 @@
         } catch (err) {
           // Ignore storage errors
         }
+        persistGamePreferences();
+        if (playableSDK?.engagement?.sendScore && playableSDK.IN_PLAYABLES_ENV) {
+          try { playableSDK.engagement.sendScore({ value: Math.max(0, Math.floor(val)) }); }
+          catch (err) { if (playableSDK.health?.logWarning) playableSDK.health.logWarning(); }
+        }
       }
 
       function loadDifficultyPreference() {
@@ -738,6 +784,7 @@
           // Ignore storage errors
         }
         applyDifficultyUI();
+        persistGamePreferences();
         synth.playUiTick();
 
         // If idle or game over, reset board cleanly to reflect new mode
@@ -849,7 +896,7 @@
           overlayBadge.className = 'px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase bg-cyan-500/15 text-[#00f5d4] border border-cyan-400/40 mb-3';
           overlayTitle.textContent = 'READY PLAYER 1';
           overlayTitle.className = 'font-pixel text-lg sm:text-2xl text-white glow-cyan mb-2.5 leading-snug';
-          overlayMessage.textContent = `Mode: ${DIFFICULTIES[difficultyKey].label}. Collect neon cores and avoid walls or your tail.`;
+          overlayMessage.textContent = `Mode: ${DIFFICULTIES[difficultyKey].label}. Collect neon cores, wrap through walls, and avoid your own tail.`;
           primaryActionBtn.textContent = 'START GAME';
           pauseBtn.disabled = true;
           pauseBtn.textContent = 'Pause (P)';
@@ -936,25 +983,16 @@
 
         const delta = DIRECTIONS[currentDir];
         const head = snake[0];
+        // Wrap around the board edges: leaving one side brings the snake
+        // back in from the opposite side. Walls are no longer lethal.
         const nextHead = {
-          x: head.x + delta.x,
-          y: head.y + delta.y
+          x: (head.x + delta.x + GRID_SIZE) % GRID_SIZE,
+          y: (head.y + delta.y + GRID_SIZE) % GRID_SIZE
         };
-
-        // 1. Wall collision check
-        if (
-          nextHead.x < 0 ||
-          nextHead.x >= GRID_SIZE ||
-          nextHead.y < 0 ||
-          nextHead.y >= GRID_SIZE
-        ) {
-          triggerVictoryOrGameOver(false);
-          return;
-        }
 
         const willEatFood = food && nextHead.x === food.x && nextHead.y === food.y;
 
-        // 2. Self collision check
+        // Game over only when the head collides with the snake's own body.
         // If not eating food, the tail tip moves away this tick, so excluding the last segment is fair
         const bodyToCheck = willEatFood ? snake : snake.slice(0, -1);
         const hitSelf = bodyToCheck.some((seg) => seg.x === nextHead.x && seg.y === nextHead.y);
@@ -1301,6 +1339,17 @@
         updateEffects(dtSec);
         renderGame();
 
+        if (!firstFrameSignalled && playableSDK?.game?.firstFrameReady && playableSDK.IN_PLAYABLES_ENV) {
+          firstFrameSignalled = true;
+          try { playableSDK.game.firstFrameReady(); }
+          catch (err) { if (playableSDK.health?.logError) playableSDK.health.logError(); }
+        }
+        if (firstFrameSignalled && !gameReadySignalled && playableSDK?.game?.gameReady && playableSDK.IN_PLAYABLES_ENV) {
+          gameReadySignalled = true;
+          try { playableSDK.game.gameReady(); }
+          catch (err) { if (playableSDK.health?.logError) playableSDK.health.logError(); }
+        }
+
         requestAnimationFrame(gameLoop);
       }
 
@@ -1438,20 +1487,66 @@
         setDifficulty(btn.dataset.mode);
       });
 
+      // YouTube Playables system integration: audio and app lifecycle.
+      if (playableSDK?.system && playableSDK.IN_PLAYABLES_ENV) {
+        try {
+          playableAudioEnabled = playableSDK.system.isAudioEnabled();
+          if (!playableAudioEnabled) synth.setMuted(true);
+          playableSDK.system.onAudioEnabledChange((enabled) => {
+            playableAudioEnabled = Boolean(enabled);
+            synth.setMuted(!playableAudioEnabled);
+          });
+          playableSDK.system.onPause(() => {
+            if (state === GAME_STATES.PLAYING) {
+              setGameState(GAME_STATES.PAUSED);
+              if (synth.ctx?.state === 'running') synth.ctx.suspend();
+            }
+          });
+          playableSDK.system.onResume(() => {
+            if (state === GAME_STATES.PAUSED) {
+              lastFrameTime = performance.now();
+              moveAccumulator = 0;
+              setGameState(GAME_STATES.PLAYING);
+            }
+            if (synth.ctx?.state === 'suspended' && playableAudioEnabled) synth.ctx.resume();
+          });
+        } catch (err) {
+          if (playableSDK.health?.logError) playableSDK.health.logError();
+        }
+      }
+
       // Responsive Canvas Resize Listener
       window.addEventListener('resize', resizeCanvas);
 
       // -----------------------------------------------------------------------
       // 11. INITIALIZATION
       // -----------------------------------------------------------------------
-      window.addEventListener('DOMContentLoaded', () => {
+      window.addEventListener('DOMContentLoaded', async () => {
         synth.loadMutePreference();
         loadHighScore();
         loadDifficultyPreference();
+
+        // Restore YouTube cloud save when available; localStorage remains the browser fallback.
+        const cloudSave = await loadPlayableData();
+        if (cloudSave && typeof cloudSave === 'object') {
+          const cloudHighScore = Number(cloudSave.highScore);
+          if (Number.isFinite(cloudHighScore) && cloudHighScore > highScore) {
+            highScore = Math.floor(cloudHighScore);
+            try { localStorage.setItem(STORAGE_HIGH_SCORE_KEY, String(highScore)); } catch (err) {}
+          }
+          if (typeof cloudSave.difficulty === 'string' && DIFFICULTIES[cloudSave.difficulty]) {
+            difficultyKey = cloudSave.difficulty;
+          }
+          if (typeof cloudSave.muted === 'boolean') synth.setMuted(cloudSave.muted);
+        }
+
+        applyDifficultyUI();
+        updateScoreUI();
         resetBoard(GAME_STATES.IDLE);
         resizeCanvas();
         lastFrameTime = performance.now();
         requestAnimationFrame(gameLoop);
+
       });
     })();
   </script>
