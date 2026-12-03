@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Viewport configuration for mobile, tablet, and desktop responsiveness -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON VIPER // Retro Arcade Snake</title>
+
+  <!-- Load Tailwind CSS for responsive layout and utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Load retro arcade pixel & display fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Press+Start+2P&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            pixel: ['"Press Start 2P"', 'monospace'],
+            display: ['"Orbitron"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Custom CSS for CRT scanlines, phosphor glow, arcade cabinet bezel, and tactile button effects -->
+  <style>
+    :root {
+      --bg-deep: #050711;
+      --cabinet-dark: #0b0f24;
+      --cabinet-rim: #1d264d;
+      --neon-cyan: #00f5d4;
+      --neon-pink: #ff2a85;
+      --neon-yellow: #ffe600;
+      --neon-purple: #9d4edd;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      background-color: var(--bg-deep);
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(157, 78, 221, 0.16), transparent 55%),
+        radial-gradient(circle at 15% 85%, rgba(0, 245, 212, 0.09), transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(255, 42, 133, 0.10), transparent 45%);
+      color: #e6f1ff;
+      font-family: 'Orbitron', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Outer Arcade Cabinet Shell */
+    .arcade-cabinet {
+      background: linear-gradient(165deg, #121836 0%, #090d1f 55%, #060814 100%);
+      border: 2px solid rgba(0, 245, 212, 0.28);
+      box-shadow:
+        0 0 0 3px #050711,
+        0 0 0 5px rgba(157, 78, 221, 0.25),
+        0 24px 60px rgba(0, 0, 0, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    /* Inner CRT Screen Bezel */
+    .crt-bezel {
+      position: relative;
+      background: #03050c;
+      border: 3px solid #1c2548;
+      box-shadow:
+        inset 0 0 36px rgba(0, 0, 0, 0.95),
+        inset 0 0 10px rgba(0, 245, 212, 0.14),
+        0 0 24px rgba(0, 245, 212, 0.12);
+      overflow: hidden;
+    }
+
+    /* Subtle CRT Scanlines & Vignette Overlay */
+    .crt-scanlines {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(
+          rgba(18, 16, 16, 0) 50%,
+          rgba(0, 0, 0, 0.34) 50%
+        ),
+        radial-gradient(
+          circle at center,
+          transparent 62%,
+          rgba(0, 0, 0, 0.58) 100%
+        );
+      background-size: 100% 4px, 100% 100%;
+      z-index: 15;
+    }
+
+    /* Gentle CRT Flicker Animation */
+    @keyframes crtFlicker {
+      0%, 100% { opacity: 0.985; }
+      50% { opacity: 1; }
+      92% { opacity: 0.975; }
+      94% { opacity: 0.995; }
+    }
+
+    .crt-flicker {
+      animation: crtFlicker 4.5s infinite;
+    }
+
+    /* Neon Text Glows */
+    .glow-cyan {
+      text-shadow: 0 0 8px rgba(0, 245, 212, 0.75), 0 0 22px rgba(0, 245, 212, 0.35);
+    }
+
+    .glow-pink {
+      text-shadow: 0 0 8px rgba(255, 42, 133, 0.8), 0 0 22px rgba(255, 42, 133, 0.4);
+    }
+
+    .glow-yellow {
+      text-shadow: 0 0 8px rgba(255, 230, 0, 0.8), 0 0 20px rgba(255, 230, 0, 0.35);
+    }
+
+    /* Tactile Arcade Buttons */
+    .arcade-btn {
+      position: relative;
+      transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.65), 0 0 14px rgba(0, 245, 212, 0.18);
+    }
+
+    .arcade-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .arcade-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.75), 0 0 18px rgba(0, 245, 212, 0.35);
+    }
+
+    /* D-Pad Touch Buttons */
+    .dpad-btn {
+      background: linear-gradient(180deg, #1b244b 0%, #0e1329 100%);
+      border: 1px solid rgba(0, 245, 212, 0.35);
+      box-shadow: 0 4px 0 #050712, 0 0 12px rgba(0, 245, 212, 0.14);
+      transition: transform 0.07s ease, background 0.1s ease, box-shadow 0.1s ease;
+      touch-action: manipulation;
+    }
+
+    .dpad-btn:active, .dpad-btn.is-pressed {
+      transform: translateY(3px);
+      background: linear-gradient(180deg, #00f5d4 0%, #00b89c 100%);
+      color: #050711;
+      box-shadow: 0 1px 0 #050712, 0 0 20px rgba(0, 245, 212, 0.7);
+    }
+
+    /* Ensure canvas fills its square container cleanly */
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-dvh p-2 sm:p-4 md:p-6">
+
+  <!-- Main Arcade Cabinet Container -->
+  <main class="arcade-cabinet w-full max-w-2xl rounded-2xl sm:rounded-3xl p-3 sm:p-5 md:p-6 flex flex-col gap-3 sm:gap-4">
+
+    <!-- Top Cabinet Marquee & Status Strip -->
+    <header class="flex flex-col gap-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Inline SVG Arcade Snake Emblem -->
+          <svg class="w-7 h-7 sm:w-9 sm:h-9 shrink-0 drop-shadow-[0_0_8px_rgba(0,245,212,0.75)]" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="32" height="32" rx="6" stroke="#00f5d4" stroke-width="2" fill="#070b1a" />
+            <rect x="8" y="20" width="6" height="6" rx="1" fill="#00f5d4" />
+            <rect x="14" y="20" width="6" height="6" rx="1" fill="#00d8bc" />
+            <rect x="14" y="14" width="6" height="6" rx="1" fill="#00f5d4" />
+            <rect x="20" y="14" width="6" height="6" rx="1" fill="#72efdd" />
+            <rect x="23" y="7" width="5" height="5" rx="1" fill="#ff2a85" />
+          </svg>
+          <div>
+            <h1 class="font-pixel text-sm sm:text-lg md:text-xl tracking-wider text-[#00f5d4] glow-cyan leading-tight">
+              NEON VIPER
+            </h1>
+            <p class="text-[10px] sm:text-xs tracking-[0.2em] text-slate-400 uppercase">
+              CRT Arcade Edition
+            </p>
+          </div>
+        </div>
+
+        <!-- Audio Mute Toggle Button -->
+        <button
+          id="muteBtn"
+          type="button"
+          aria-label="Toggle Sound Effects"
+          title="Toggle Sound (M)"
+          class="arcade-btn flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-[#111836] border border-cyan-400/40 text-cyan-300 text-xs font-semibold tracking-wider cursor-pointer"
+        >
+          <span id="muteIcon" class="flex items-center">
+            <!-- Speaker On SVG -->
+            <svg id="soundOnSvg" class="w-4 h-4 text-[#00f5d4]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <!-- Speaker Muted SVG -->
+            <svg id="soundOffSvg" class="w-4 h-4 text-[#ff2a85] hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </span>
+          <span id="muteLabel" class="hidden sm:inline">SFX ON</span>
+        </button>
+      </div>
+
+      <!-- Scoreboard & Difficulty Selector Bar -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#070b19]/90 border border-indigo-500/25 rounded-xl p-2 sm:p-2.5">
+        <!-- Current Score -->
+        <div class="flex flex-col justify-center px-2 py-1 rounded-lg bg-[#0d132b]/80 border border-cyan-500/15">
+          <span class="text-[10px] tracking-widest text-slate-400 uppercase">Score</span>
+          <span id="scoreDisplay" class="font-pixel text-sm sm:text-base text-[#00f5d4] glow-cyan mt-0.5">0000</span>
+        </div>
+
+        <!-- High Score -->
+        <div class="flex flex-col justify-center px-2 py-1 rounded-lg bg-[#0d132b]/80 border border-pink-500/15">
+          <span class="text-[10px] tracking-widest text-slate-400 uppercase">High Score</span>
+          <span id="highScoreDisplay" class="font-pixel text-sm sm:text-base text-[#ff2a85] glow-pink mt-0.5">0000</span>
+        </div>
+
+        <!-- Difficulty Selector -->
+        <div class="col-span-2 flex flex-col justify-center px-2 py-1 rounded-lg bg-[#0d132b]/80 border border-purple-500/15">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[10px] tracking-widest text-slate-400 uppercase">Speed Mode</span>
+            <span id="speedMultiplierLabel" class="text-[10px] font-bold text-amber-300">1.0x</span>
+          </div>
+          <div id="difficultyGroup" class="grid grid-cols-3 gap-1" role="group" aria-label="Difficulty Mode">
+            <button
+              type="button"
+              data-mode="chill"
+              class="diff-btn py-1 px-1.5 rounded text-[10px] sm:text-xs font-bold uppercase tracking-wider transition cursor-pointer border border-transparent text-slate-300 hover:text-white bg-slate-800/70"
+            >
+              Chill
+            </button>
+            <button
+              type="button"
+              data-mode="arcade"
+              class="diff-btn py-1 px-1.5 rounded text-[10px] sm:text-xs font-bold uppercase tracking-wider transition cursor-pointer border border-[#00f5d4] text-[#050711] bg-[#00f5d4] shadow-[0_0_10px_rgba(0,245,212,0.45)]"
+            >
+              Arcade
+            </button>
+            <button
+              type="button"
+              data-mode="turbo"
+              class="diff-btn py-1 px-1.5 rounded text-[10px] sm:text-xs font-bold uppercase tracking-wider transition cursor-pointer border border-transparent text-slate-300 hover:text-white bg-slate-800/70"
+            >
+              Turbo
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- CRT Viewport Wrapper (Square 1:1 Aspect Ratio, Responsive) -->
+    <section aria-label="Game Viewport" class="w-full flex justify-center">
+      <div id="crtFrame" class="crt-bezel crt-flicker rounded-2xl w-full max-w-[460px] aspect-square">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Scanlines & CRT Vignette -->
+        <div class="crt-scanlines"></div>
+
+        <!-- Start / Pause / Game Over Overlay -->
+        <div
+          id="overlayScreen"
+          class="absolute inset-0 z-20 flex flex-col items-center justify-center p-5 text-center bg-[#040714]/82 backdrop-blur-[2px] transition-opacity duration-200"
+        >
+          <!-- Status Badge -->
+          <div id="overlayBadge" class="px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase bg-cyan-500/15 text-[#00f5d4] border border-cyan-400/40 mb-3">
+            INSERT COIN // READY
+          </div>
+
+          <!-- Main Overlay Title -->
+          <h2 id="overlayTitle" class="font-pixel text-lg sm:text-2xl text-white glow-cyan mb-2.5 leading-snug">
+            READY PLAYER 1
+          </h2>
+
+          <!-- Overlay Subtitle / Stats -->
+          <p id="overlayMessage" class="text-xs sm:text-sm text-slate-300 max-w-xs leading-relaxed mb-5">
+            Eat glowing data-cores to grow. Avoid walls &amp; your own tail!
+          </p>
+
+          <!-- New High Score Banner (Shown on Game Over if beaten) -->
+          <div id="newHighScoreBanner" class="hidden mb-4 px-3 py-1.5 rounded-lg bg-pink-500/20 border border-[#ff2a85] text-[#ff2a85] font-pixel text-[10px] sm:text-xs glow-pink">
+            ★ NEW HIGH SCORE! ★
+          </div>
+
+          <!-- Primary Action Button -->
+          <button
+            id="primaryActionBtn"
+            type="button"
+            class="arcade-btn px-6 py-3 rounded-xl bg-gradient-to-r from-[#00f5d4] to-[#00bbf9] text-[#050711] font-pixel text-xs sm:text-sm tracking-wider uppercase cursor-pointer"
+          >
+            START GAME
+          </button>
+
+          <!-- Compact Control Hint -->
+          <p class="mt-4 text-[10px] sm:text-xs text-slate-400 tracking-wide">
+            Arrows / WASD • Swipe • P to Pause
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Action Controls Bar (Pause & Restart) -->
+    <div class="flex items-center justify-center gap-3">
+      <button
+        id="pauseBtn"
+        type="button"
+        disabled
+        class="arcade-btn flex-1 max-w-[180px] py-2.5 px-4 rounded-xl bg-[#111938] border border-amber-400/40 text-amber-300 disabled:opacity-40 disabled:pointer-events-none text-xs font-bold uppercase tracking-wider cursor-pointer"
+      >
+        Pause (P)
+      </button>
+      <button
+        id="restartBtn"
+        type="button"
+        class="arcade-btn flex-1 max-w-[180px] py-2.5 px-4 rounded-xl bg-[#111938] border border-pink-500/45 text-[#ff5ca1] text-xs font-bold uppercase tracking-wider cursor-pointer"
+      >
+        Restart (R)
+      </button>
+    </div>
+
+    <!-- Tactile On-Screen D-Pad for Mobile / Touch & Mouse Users -->
+    <section aria-label="Directional Touch Controls" class="pt-1 pb-1 flex flex-col items-center justify-center gap-1.5 sm:hidden">
+      <button
+        type="button"
+        data-dir="UP"
+        aria-label="Move Up"
+        class="dpad-btn w-14 h-12 rounded-xl flex items-center justify-center text-cyan-300"
+      >
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="18 15 12 9 6 15"></polyline>
+        </svg>
+      </button>
+      <div class="flex items-center justify-center gap-1.5">
+        <button
+          type="button"
+          data-dir="LEFT"
+          aria-label="Move Left"
+          class="dpad-btn w-14 h-12 rounded-xl flex items-center justify-center text-cyan-300"
+        >
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-dir="DOWN"
+          aria-label="Move Down"
+          class="dpad-btn w-14 h-12 rounded-xl flex items-center justify-center text-cyan-300"
+        >
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-dir="RIGHT"
+          aria-label="Move Right"
+          class="dpad-btn w-14 h-12 rounded-xl flex items-center justify-center text-cyan-300"
+        >
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Desktop / Tablet Optional Compact D-Pad & Legend -->
+    <footer class="hidden sm:flex items-center justify-between text-[11px] text-slate-400 px-1 pt-1 border-t border-indigo-500/15">
+      <div class="flex items-center gap-3">
+        <span><strong class="text-cyan-300">WASD / ARROWS</strong> Steer</span>
+        <span><strong class="text-amber-300">P / SPACE</strong> Pause</span>
+        <span><strong class="text-pink-400">R</strong> Restart</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" data-dir="LEFT" aria-label="Move Left" class="dpad-btn w-7 h-7 rounded-lg flex items-center justify-center text-cyan-300 text-xs">◀</button>
+        <button type="button" data-dir="UP" aria-label="Move Up" class="dpad-btn w-7 h-7 rounded-lg flex items-center justify-center text-cyan-300 text-xs">▲</button>
+        <button type="button" data-dir="DOWN" aria-label="Move Down" class="dpad-btn w-7 h-7 rounded-lg flex items-center justify-center text-cyan-300 text-xs">▼</button>
+        <button type="button" data-dir="RIGHT" aria-label="Move Right" class="dpad-btn w-7 h-7 rounded-lg flex items-center justify-center text-cyan-300 text-xs">▶</button>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * NEON VIPER - Retro Arcade Snake Game
+     * Self-contained single-file implementation with:
+     * - Web Audio API retro synth sound effects + mute persistence
+     * - localStorage high score persistence (per difficulty mode or global)
+     * - Responsive high-DPI HTML5 canvas with glowing neon grid & particles
+     * - Input queue to prevent accidental 180-degree self-collisions on fast taps
+     * - Keyboard (WASD / Arrows), touch swipe, and on-screen D-pad controls
+     * =========================================================================
+     */
+
+    (() => {
+      'use strict';
+
+      // -----------------------------------------------------------------------
+      // 1. CONFIGURATION & CONSTANTS
+      // -----------------------------------------------------------------------
+      const GRID_SIZE = 21; // Odd grid gives a true center tile (10, 10)
+      const STORAGE_HIGH_SCORE_KEY = 'neon_viper_snake_high_score_v1';
+      const STORAGE_MUTE_KEY = 'neon_viper_snake_muted_v1';
+      const STORAGE_DIFF_KEY = 'neon_viper_snake_difficulty_v1';
+
+      // Difficulty presets: stepMs controls base tick interval; pointsMult scales score
+      const DIFFICULTIES = {
+        chill: {
+          label: 'Chill',
+          baseStepMs: 145,
+          minStepMs: 95,
+          speedupPerFood: 1.5,
+          pointsPerFood: 10,
+          multiplierText: '0.8x',
+          scoreFactor: 0.8
+        },
+        arcade: {
+          label: 'Arcade',
+          baseStepMs: 105,
+          minStepMs: 58,
+          speedupPerFood: 2.2,
+          pointsPerFood: 15,
+          multiplierText: '1.0x',
+          scoreFactor: 1.0
+        },
+        turbo: {
+          label: 'Turbo',
+          baseStepMs: 74,
+          minStepMs: 42,
+          speedupPerFood: 2.6,
+          pointsPerFood: 25,
+          multiplierText: '1.5x',
+          scoreFactor: 1.5
+        }
+      };
+
+      const DIRECTIONS = {
+        UP: { x: 0, y: -1, opposite: 'DOWN' },
+        DOWN: { x: 0, y: 1, opposite: 'UP' },
+        LEFT: { x: -1, y: 0, opposite: 'RIGHT' },
+        RIGHT: { x: 1, y: 0, opposite: 'LEFT' }
+      };
+
+      const GAME_STATES = {
+        IDLE: 'IDLE',
+        PLAYING: 'PLAYING',
+        PAUSED: 'PAUSED',
+        GAME_OVER: 'GAME_OVER'
+      };
+
+      // -----------------------------------------------------------------------
+      // 2. DOM REFERENCES
+      // -----------------------------------------------------------------------
+      const crtFrame = document.getElementById('crtFrame');
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const scoreDisplay = document.getElementById('scoreDisplay');
+      const highScoreDisplay = document.getElementById('highScoreDisplay');
+      const speedMultiplierLabel = document.getElementById('speedMultiplierLabel');
+      const difficultyGroup = document.getElementById('difficultyGroup');
+      const diffButtons = Array.from(document.querySelectorAll('.diff-btn'));
+
+      const muteBtn = document.getElementById('muteBtn');
+      const soundOnSvg = document.getElementById('soundOnSvg');
+      const soundOffSvg = document.getElementById('soundOffSvg');
+      const muteLabel = document.getElementById('muteLabel');
+
+      const overlayScreen = document.getElementById('overlayScreen');
+      const overlayBadge = document.getElementById('overlayBadge');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlayMessage = document.getElementById('overlayMessage');
+      const newHighScoreBanner = document.getElementById('newHighScoreBanner');
+      const primaryActionBtn = document.getElementById('primaryActionBtn');
+
+      const pauseBtn = document.getElementById('pauseBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const dpadButtons = Array.from(document.querySelectorAll('[data-dir]'));
+
+      // -----------------------------------------------------------------------
+      // 3. WEB AUDIO API RETRO SYNTHESIZER
+      // -----------------------------------------------------------------------
+      class RetroSynth {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        loadMutePreference() {
+          try {
+            const saved = localStorage.getItem(STORAGE_MUTE_KEY);
+            if (saved !== null) {
+              this.muted = saved === 'true';
+            }
+          } catch (err) {
+            this.muted = false;
+          }
+          this.syncMuteUI();
+        }
+
+        setMuted(muted) {
+          this.muted = Boolean(muted);
+          try {
+            localStorage.setItem(STORAGE_MUTE_KEY, String(this.muted));
+          } catch (err) {
+            // Ignore storage quota or privacy errors
+          }
+          this.syncMuteUI();
+          if (!this.muted) {
+            this.ensureContext();
+            this.playUiTick();
+          }
+        }
+
+        toggleMute() {
+          this.setMuted(!this.muted);
+        }
+
+        syncMuteUI() {
+          if (this.muted) {
+            soundOnSvg.classList.add('hidden');
+            soundOffSvg.classList.remove('hidden');
+            muteLabel.textContent = 'MUTED';
+            muteBtn.classList.remove('border-cyan-400/40', 'text-cyan-300');
+            muteBtn.classList.add('border-pink-500/50', 'text-[#ff5ca1]');
+          } else {
+            soundOnSvg.classList.remove('hidden');
+            soundOffSvg.classList.add('hidden');
+            muteLabel.textContent = 'SFX ON';
+            muteBtn.classList.remove('border-pink-500/50', 'text-[#ff5ca1]');
+            muteBtn.classList.add('border-cyan-400/40', 'text-cyan-300');
+          }
+        }
+
+        ensureContext() {
+          if (this.muted) return null;
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return null;
+              this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+            return this.ctx;
+          } catch (err) {
+            return null;
+          }
+        }
+
+        playTone({ freqStart, freqEnd, duration, type = 'square', gainPeak = 0.08, delay = 0 }) {
+          const audioCtx = this.ensureContext();
+          if (!audioCtx) return;
+
+          try {
+            const now = audioCtx.currentTime + delay;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = type;
+            osc.frequency.setValueAtTime(freqStart, now);
+            if (freqEnd && freqEnd !== freqStart) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+            }
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+          } catch (err) {
+            // Silently ignore audio errors on restricted devices
+          }
+        }
+
+        playTurn() {
+          this.playTone({
+            freqStart: 220,
+            freqEnd: 310,
+            duration: 0.045,
+            type: 'triangle',
+            gainPeak: 0.05
+          });
+        }
+
+        playUiTick() {
+          this.playTone({
+            freqStart: 520,
+            freqEnd: 680,
+            duration: 0.055,
+            type: 'square',
+            gainPeak: 0.045
+          });
+        }
+
+        playEat() {
+          // Crisp two-note arcade powerup chime
+          this.playTone({
+            freqStart: 523.25, // C5
+            freqEnd: 659.25, // E5
+            duration: 0.075,
+            type: 'square',
+            gainPeak: 0.07,
+            delay: 0
+          });
+          this.playTone({
+            freqStart: 783.99, // G5
+            freqEnd: 1046.5, // C6
+            duration: 0.11,
+            type: 'square',
+            gainPeak: 0.075,
+            delay: 0.065
+          });
+        }
+
+        playPause(paused) {
+          if (paused) {
+            this.playTone({ freqStart: 440, freqEnd: 293.66, duration: 0.11, type: 'triangle', gainPeak: 0.06 });
+          } else {
+            this.playTone({ freqStart: 293.66, freqEnd: 440, duration: 0.11, type: 'triangle', gainPeak: 0.06 });
+          }
+        }
+
+        playGameOver() {
+          // Descending retro crash arpeggio
+          const notes = [
+            { f1: 330, f2: 277, d: 0.12, t: 0 },
+            { f1: 277, f2: 220, d: 0.12, t: 0.11 },
+            { f1: 220, f2: 164, d: 0.14, t: 0.22 },
+            { f1: 155, f2: 75, d: 0.34, t: 0.35 }
+          ];
+          notes.forEach((n) => {
+            this.playTone({
+              freqStart: n.f1,
+              freqEnd: n.f2,
+              duration: n.d,
+              type: 'sawtooth',
+              gainPeak: 0.08,
+              delay: n.t
+            });
+          });
+        }
+      }
+
+      const synth = new RetroSynth();
+
+      // -----------------------------------------------------------------------
+      // 4. GAME STATE & PERSISTENCE
+      // -----------------------------------------------------------------------
+      let difficultyKey = 'arcade';
+      let state = GAME_STATES.IDLE;
+      let score = 0;
+      let highScore = 0;
+      let eatenCount = 0;
+      let beatenHighScoreThisRun = false;
+
+      // Snake array: index 0 is the head
+      let snake = [];
+      let currentDir = 'RIGHT';
+      let dirQueue = []; // Queue of pending direction keys for responsive rapid turns
+
+      // Food position & pulse timer
+      let food = { x: 15, y: 10 };
+      let foodPulseTime = 0;
+
+      // Particle burst & floating score popups for arcade juice
+      let particles = [];
+      let popups = [];
+      let screenShake = 0;
+
+      // Timing & animation loop variables
+      let lastFrameTime = 0;
+      let moveAccumulator = 0;
+      let currentStepMs = DIFFICULTIES.arcade.baseStepMs;
+      let logicalSize = 400; // CSS pixels per side of square canvas
+
+      function loadHighScore() {
+        try {
+          const saved = parseInt(localStorage.getItem(STORAGE_HIGH_SCORE_KEY) || '0', 10);
+          highScore = Number.isFinite(saved) && saved > 0 ? saved : 0;
+        } catch (err) {
+          highScore = 0;
+        }
+        updateScoreUI();
+      }
+
+      function saveHighScore(val) {
+        try {
+          localStorage.setItem(STORAGE_HIGH_SCORE_KEY, String(val));
+        } catch (err) {
+          // Ignore storage errors
+        }
+      }
+
+      function loadDifficultyPreference() {
+        try {
+          const saved = localStorage.getItem(STORAGE_DIFF_KEY);
+          if (saved && DIFFICULTIES[saved]) {
+            difficultyKey = saved;
+          }
+        } catch (err) {
+          difficultyKey = 'arcade';
+        }
+        applyDifficultyUI();
+      }
+
+      function setDifficulty(newKey) {
+        if (!DIFFICULTIES[newKey]) return;
+        difficultyKey = newKey;
+        try {
+          localStorage.setItem(STORAGE_DIFF_KEY, newKey);
+        } catch (err) {
+          // Ignore storage errors
+        }
+        applyDifficultyUI();
+        synth.playUiTick();
+
+        // If idle or game over, reset board cleanly to reflect new mode
+        if (state === GAME_STATES.IDLE || state === GAME_STATES.GAME_OVER) {
+          resetBoard(GAME_STATES.IDLE);
+        } else {
+          // Recalculate speed smoothly if currently playing or paused
+          const cfg = DIFFICULTIES[difficultyKey];
+          currentStepMs = Math.max(cfg.minStepMs, cfg.baseStepMs - eatenCount * cfg.speedupPerFood);
+        }
+      }
+
+      function applyDifficultyUI() {
+        const cfg = DIFFICULTIES[difficultyKey];
+        speedMultiplierLabel.textContent = cfg.multiplierText;
+
+        diffButtons.forEach((btn) => {
+          const isSelected = btn.dataset.mode === difficultyKey;
+          if (isSelected) {
+            btn.className = 'diff-btn py-1 px-1.5 rounded text-[10px] sm:text-xs font-bold uppercase tracking-wider transition cursor-pointer border border-[#00f5d4] text-[#050711] bg-[#00f5d4] shadow-[0_0_10px_rgba(0,245,212,0.45)]';
+          } else {
+            btn.className = 'diff-btn py-1 px-1.5 rounded text-[10px] sm:text-xs font-bold uppercase tracking-wider transition cursor-pointer border border-transparent text-slate-300 hover:text-white bg-slate-800/70';
+          }
+        });
+      }
+
+      function formatScore(num) {
+        return String(Math.max(0, Math.floor(num))).padStart(4, '0');
+      }
+
+      function updateScoreUI() {
+        scoreDisplay.textContent = formatScore(score);
+        highScoreDisplay.textContent = formatScore(highScore);
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. BOARD INITIALIZATION, FOOD SPAWNING & COLLISIONS
+      // -----------------------------------------------------------------------
+      function resetBoard(targetState = GAME_STATES.PLAYING) {
+        const mid = Math.floor(GRID_SIZE / 2);
+        snake = [
+          { x: mid, y: mid },
+          { x: mid - 1, y: mid },
+          { x: mid - 2, y: mid }
+        ];
+        currentDir = 'RIGHT';
+        dirQueue = [];
+        score = 0;
+        eatenCount = 0;
+        beatenHighScoreThisRun = false;
+        particles = [];
+        popups = [];
+        screenShake = 0;
+        moveAccumulator = 0;
+
+        const cfg = DIFFICULTIES[difficultyKey];
+        currentStepMs = cfg.baseStepMs;
+
+        spawnFood();
+        updateScoreUI();
+        setGameState(targetState);
+      }
+
+      function spawnFood() {
+        const occupied = new Set(snake.map((seg) => `${seg.x},${seg.y}`));
+        const freeCells = [];
+
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            if (!occupied.has(`${x},${y}`)) {
+              freeCells.push({ x, y });
+            }
+          }
+        }
+
+        if (freeCells.length === 0) {
+          // Player filled the entire grid!
+          food = null;
+          triggerVictoryOrGameOver(true);
+          return;
+        }
+
+        const idx = Math.floor(Math.random() * freeCells.length);
+        food = freeCells[idx];
+      }
+
+      function setGameState(nextState) {
+        state = nextState;
+
+        if (state === GAME_STATES.PLAYING) {
+          overlayScreen.classList.add('hidden');
+          pauseBtn.disabled = false;
+          pauseBtn.textContent = 'Pause (P)';
+        } else if (state === GAME_STATES.PAUSED) {
+          overlayScreen.classList.remove('hidden');
+          newHighScoreBanner.classList.add('hidden');
+          overlayBadge.textContent = 'SYSTEM SUSPENDED';
+          overlayBadge.className = 'px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase bg-amber-400/15 text-amber-300 border border-amber-400/40 mb-3';
+          overlayTitle.textContent = 'PAUSED';
+          overlayTitle.className = 'font-pixel text-lg sm:text-2xl text-amber-300 glow-yellow mb-2.5 leading-snug';
+          overlayMessage.textContent = 'Take a breather. Your neon viper is holding position.';
+          primaryActionBtn.textContent = 'RESUME';
+          pauseBtn.disabled = false;
+          pauseBtn.textContent = 'Resume (P)';
+        } else if (state === GAME_STATES.IDLE) {
+          overlayScreen.classList.remove('hidden');
+          newHighScoreBanner.classList.add('hidden');
+          overlayBadge.textContent = 'INSERT COIN // READY';
+          overlayBadge.className = 'px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase bg-cyan-500/15 text-[#00f5d4] border border-cyan-400/40 mb-3';
+          overlayTitle.textContent = 'READY PLAYER 1';
+          overlayTitle.className = 'font-pixel text-lg sm:text-2xl text-white glow-cyan mb-2.5 leading-snug';
+          overlayMessage.textContent = `Mode: ${DIFFICULTIES[difficultyKey].label}. Collect neon cores and avoid walls or your tail.`;
+          primaryActionBtn.textContent = 'START GAME';
+          pauseBtn.disabled = true;
+          pauseBtn.textContent = 'Pause (P)';
+        }
+      }
+
+      function triggerVictoryOrGameOver(isBoardCleared = false) {
+        state = GAME_STATES.GAME_OVER;
+        pauseBtn.disabled = true;
+        pauseBtn.textContent = 'Pause (P)';
+        screenShake = 10;
+
+        const head = snake[0];
+        if (head) {
+          const cellSize = logicalSize / GRID_SIZE;
+          spawnBurst((head.x + 0.5) * cellSize, (head.y + 0.5) * cellSize, '#ff2a85', 26);
+        }
+
+        if (!isBoardCleared) {
+          synth.playGameOver();
+        } else {
+          synth.playEat();
+        }
+
+        overlayScreen.classList.remove('hidden');
+        overlayBadge.textContent = isBoardCleared ? 'GRID MAXED OUT!' : 'SIGNAL LOST';
+        overlayBadge.className = isBoardCleared
+          ? 'px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase bg-cyan-400/20 text-[#00f5d4] border border-[#00f5d4]/50 mb-3'
+          : 'px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase bg-pink-500/20 text-[#ff2a85] border border-[#ff2a85]/50 mb-3';
+
+        overlayTitle.textContent = isBoardCleared ? 'ARCADE MASTER!' : 'GAME OVER';
+        overlayTitle.className = isBoardCleared
+          ? 'font-pixel text-lg sm:text-2xl text-[#00f5d4] glow-cyan mb-2.5 leading-snug'
+          : 'font-pixel text-lg sm:text-2xl text-[#ff2a85] glow-pink mb-2.5 leading-snug';
+
+        overlayMessage.textContent = `Final Score: ${score}  •  Cores Eaten: ${eatenCount}`;
+
+        if (beatenHighScoreThisRun) {
+          newHighScoreBanner.classList.remove('hidden');
+        } else {
+          newHighScoreBanner.classList.add('hidden');
+        }
+
+        primaryActionBtn.textContent = 'PLAY AGAIN';
+      }
+
+      // -----------------------------------------------------------------------
+      // 6. DIRECTION INPUT & MOVEMENT STEP
+      // -----------------------------------------------------------------------
+      function queueDirection(newDirKey) {
+        const dirObj = DIRECTIONS[newDirKey];
+        if (!dirObj) return;
+
+        // Visual feedback on matching D-pad button
+        flashDpadButton(newDirKey);
+
+        // Start game automatically if user presses a movement key from IDLE
+        if (state === GAME_STATES.IDLE) {
+          resetBoard(GAME_STATES.PLAYING);
+        }
+
+        if (state !== GAME_STATES.PLAYING) return;
+
+        // Reference either the last queued direction or the active movement direction
+        const lastPlannedDir = dirQueue.length > 0 ? dirQueue[dirQueue.length - 1] : currentDir;
+        const lastPlannedObj = DIRECTIONS[lastPlannedDir];
+
+        // Ignore duplicate or direct 180-degree reverse directions
+        if (newDirKey === lastPlannedDir || lastPlannedObj.opposite === newDirKey) {
+          return;
+        }
+
+        // Cap queue length at 2 for crisp, predictable arcade responsiveness
+        if (dirQueue.length < 2) {
+          dirQueue.push(newDirKey);
+          synth.playTurn();
+        }
+      }
+
+      function stepSnake() {
+        if (dirQueue.length > 0) {
+          currentDir = dirQueue.shift();
+        }
+
+        const delta = DIRECTIONS[currentDir];
+        const head = snake[0];
+        const nextHead = {
+          x: head.x + delta.x,
+          y: head.y + delta.y
+        };
+
+        // 1. Wall collision check
+        if (
+          nextHead.x < 0 ||
+          nextHead.x >= GRID_SIZE ||
+          nextHead.y < 0 ||
+          nextHead.y >= GRID_SIZE
+        ) {
+          triggerVictoryOrGameOver(false);
+          return;
+        }
+
+        const willEatFood = food && nextHead.x === food.x && nextHead.y === food.y;
+
+        // 2. Self collision check
+        // If not eating food, the tail tip moves away this tick, so excluding the last segment is fair
+        const bodyToCheck = willEatFood ? snake : snake.slice(0, -1);
+        const hitSelf = bodyToCheck.some((seg) => seg.x === nextHead.x && seg.y === nextHead.y);
+        if (hitSelf) {
+          triggerVictoryOrGameOver(false);
+          return;
+        }
+
+        // Advance snake
+        snake.unshift(nextHead);
+
+        if (willEatFood) {
+          eatenCount += 1;
+          const cfg = DIFFICULTIES[difficultyKey];
+          // Slight streak bonus every 5 cores eaten
+          const streakBonus = eatenCount % 5 === 0 ? 10 : 0;
+          const gained = cfg.pointsPerFood + streakBonus;
+          score += gained;
+
+          if (score > highScore) {
+            highScore = score;
+            beatenHighScoreThisRun = true;
+            saveHighScore(highScore);
+          }
+
+          // Accelerate slightly within difficulty bounds
+          currentStepMs = Math.max(
+            cfg.minStepMs,
+            cfg.baseStepMs - eatenCount * cfg.speedupPerFood
+          );
+
+          updateScoreUI();
+          synth.playEat();
+
+          // Spawn neon burst & floating score text at food position
+          const cellSize = logicalSize / GRID_SIZE;
+          const fx = (food.x + 0.5) * cellSize;
+          const fy = (food.y + 0.5) * cellSize;
+          spawnBurst(fx, fy, '#ff2a85', 14);
+          spawnBurst(fx, fy, '#ffe600', 8);
+          popups.push({
+            x: fx,
+            y: fy - cellSize * 0.25,
+            text: streakBonus > 0 ? `+${gained} BONUS!` : `+${gained}`,
+            color: streakBonus > 0 ? '#ffe600' : '#00f5d4',
+            alpha: 1,
+            vy: -28
+          });
+
+          spawnFood();
+        } else {
+          snake.pop();
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 7. PARTICLES & VISUAL EFFECTS
+      // -----------------------------------------------------------------------
+      function spawnBurst(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+          const speed = 35 + Math.random() * 115;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 2.5 + Math.random() * 3.5,
+            color,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7
+          });
+        }
+      }
+
+      function updateEffects(dtSec) {
+        foodPulseTime += dtSec * 5.2;
+
+        if (screenShake > 0) {
+          screenShake = Math.max(0, screenShake - dtSec * 36);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dtSec;
+          p.y += p.vy * dtSec;
+          p.vx *= 0.94;
+          p.vy *= 0.94;
+          p.life -= dtSec;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+          }
+        }
+
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          pop.y += pop.vy * dtSec;
+          pop.alpha -= dtSec * 1.15;
+          if (pop.alpha <= 0) {
+            popups.splice(i, 1);
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. CANVAS RENDERING (GLOWING NEON GRID, SNAKE & CORE)
+      // -----------------------------------------------------------------------
+      function resizeCanvas() {
+        const rect = crtFrame.getBoundingClientRect();
+        const size = Math.max(240, Math.floor(rect.width));
+        logicalSize = size;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.width = Math.floor(size * dpr);
+        canvas.height = Math.floor(size * dpr);
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderGame();
+      }
+
+      function drawRoundedRect(context, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      function renderGame() {
+        const size = logicalSize;
+        const cell = size / GRID_SIZE;
+
+        ctx.save();
+
+        // Apply subtle camera shake on collision
+        if (screenShake > 0.1) {
+          const sx = (Math.random() - 0.5) * screenShake;
+          const sy = (Math.random() - 0.5) * screenShake;
+          ctx.translate(sx, sy);
+        }
+
+        // Deep space / CRT dark backdrop
+        ctx.fillStyle = '#050814';
+        ctx.fillRect(0, 0, size, size);
+
+        // Subtle radial ambient glow inside grid
+        const bgGrad = ctx.createRadialGradient(
+          size * 0.5,
+          size * 0.5,
+          size * 0.08,
+          size * 0.5,
+          size * 0.5,
+          size * 0.68
+        );
+        bgGrad.addColorStop(0, 'rgba(20, 32, 72, 0.35)');
+        bgGrad.addColorStop(1, 'rgba(4, 6, 16, 0.92)');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, size, size);
+
+        // Glowing Neon Grid Lines
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= GRID_SIZE; i++) {
+          const pos = Math.round(i * cell) + 0.5;
+          const isBorder = i === 0 || i === GRID_SIZE;
+
+          ctx.strokeStyle = isBorder
+            ? 'rgba(0, 245, 212, 0.42)'
+            : 'rgba(56, 189, 248, 0.09)';
+
+          // Vertical line
+          ctx.beginPath();
+          ctx.moveTo(pos, 0);
+          ctx.lineTo(pos, size);
+          ctx.stroke();
+
+          // Horizontal line
+          ctx.beginPath();
+          ctx.moveTo(0, pos);
+          ctx.lineTo(size, pos);
+          ctx.stroke();
+        }
+
+        // Subtle cross-hair dots at every 4th intersection for retro radar feel
+        ctx.fillStyle = 'rgba(0, 245, 212, 0.18)';
+        for (let gy = 4; gy < GRID_SIZE; gy += 4) {
+          for (let gx = 4; gx < GRID_SIZE; gx += 4) {
+            ctx.fillRect(gx * cell - 1, gy * cell - 1, 2, 2);
+          }
+        }
+
+        // Draw Glowing Neon Food Core
+        if (food) {
+          const pulse = 0.5 + 0.5 * Math.sin(foodPulseTime);
+          const cx = (food.x + 0.5) * cell;
+          const cy = (food.y + 0.5) * cell;
+          const pad = cell * (0.18 - pulse * 0.05);
+          const coreSize = cell - pad * 2;
+
+          ctx.save();
+          ctx.shadowColor = '#ff2a85';
+          ctx.shadowBlur = 12 + pulse * 10;
+
+          // Outer neon diamond/rounded core
+          ctx.fillStyle = '#ff2a85';
+          drawRoundedRect(ctx, food.x * cell + pad, food.y * cell + pad, coreSize, coreSize, Math.max(3, cell * 0.22));
+          ctx.fill();
+
+          // Bright inner hot center
+          const innerPad = pad + coreSize * 0.26;
+          const innerSize = coreSize * 0.48;
+          ctx.shadowColor = '#ffe600';
+          ctx.shadowBlur = 8;
+          ctx.fillStyle = '#ffe600';
+          drawRoundedRect(ctx, food.x * cell + innerPad, food.y * cell + innerPad, innerSize, innerSize, 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw Snake Body & Head (from tail to head so head sits cleanly on top)
+        for (let i = snake.length - 1; i >= 0; i--) {
+          const seg = snake[i];
+          const isHead = i === 0;
+          const progress = snake.length > 1 ? i / (snake.length - 1) : 0;
+
+          const inset = isHead ? cell * 0.08 : cell * (0.13 + progress * 0.06);
+          const x = seg.x * cell + inset;
+          const y = seg.y * cell + inset;
+          const w = cell - inset * 2;
+          const h = cell - inset * 2;
+          const radius = isHead ? Math.max(4, cell * 0.28) : Math.max(3, cell * 0.2);
+
+          ctx.save();
+          if (isHead) {
+            ctx.shadowColor = '#00f5d4';
+            ctx.shadowBlur = 16;
+            ctx.fillStyle = '#5effea';
+          } else {
+            // Gradient transition from vibrant cyan to electric teal/indigo toward tail
+            ctx.shadowColor = 'rgba(0, 245, 212, 0.55)';
+            ctx.shadowBlur = Math.max(4, 10 * (1 - progress * 0.6));
+            const alpha = Math.max(0.45, 0.96 - progress * 0.42);
+            ctx.fillStyle = `rgba(0, 229, 195, ${alpha.toFixed(2)})`;
+          }
+
+          drawRoundedRect(ctx, x, y, w, h, radius);
+          ctx.fill();
+
+          // Inner highlight strip on snake segments
+          if (!isHead && w > 6) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+            drawRoundedRect(ctx, x + 2, y + 2, Math.max(1, w - 4), Math.max(1, (h - 4) * 0.42), 2);
+            ctx.fill();
+          }
+
+          // Draw Retro Eyes on Snake Head
+          if (isHead) {
+            ctx.shadowBlur = 0;
+            const delta = DIRECTIONS[currentDir];
+            const centerX = seg.x * cell + cell * 0.5;
+            const centerY = seg.y * cell + cell * 0.5;
+            const eyeOffsetForward = cell * 0.17;
+            const eyeOffsetSide = cell * 0.2;
+            const eyeRadius = Math.max(2, cell * 0.11);
+
+            // Perpendicular vector to movement direction
+            const perpX = -delta.y;
+            const perpY = delta.x;
+
+            const eye1X = centerX + delta.x * eyeOffsetForward + perpX * eyeOffsetSide;
+            const eye1Y = centerY + delta.y * eyeOffsetForward + perpY * eyeOffsetSide;
+            const eye2X = centerX + delta.x * eyeOffsetForward - perpX * eyeOffsetSide;
+            const eye2Y = centerY + delta.y * eyeOffsetForward - perpY * eyeOffsetSide;
+
+            ctx.fillStyle = '#050814';
+            ctx.beginPath();
+            ctx.arc(eye1X, eye1Y, eyeRadius, 0, Math.PI * 2);
+            ctx.arc(eye2X, eye2Y, eyeRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tiny specular glint in eyes
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(eye1X - 0.6, eye1Y - 0.6, Math.max(0.8, eyeRadius * 0.35), 0, Math.PI * 2);
+            ctx.arc(eye2X - 0.6, eye2Y - 0.6, Math.max(0.8, eyeRadius * 0.35), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        // Draw Burst Particles
+        for (const p of particles) {
+          ctx.save();
+          const alpha = Math.max(0, p.life / p.maxLife);
+          ctx.globalAlpha = alpha;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 8;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+          ctx.restore();
+        }
+
+        // Draw Floating Score Popups
+        for (const pop of popups) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pop.alpha);
+          ctx.font = `bold ${Math.max(10, Math.round(cell * 0.48))}px "Press Start 2P", monospace`;
+          ctx.textAlign = 'center';
+          ctx.shadowColor = '#000000';
+          ctx.shadowBlur = 6;
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // 9. MAIN GAME LOOP
+      // -----------------------------------------------------------------------
+      function gameLoop(timestamp) {
+        if (!lastFrameTime) {
+          lastFrameTime = timestamp;
+        }
+        const rawDtMs = timestamp - lastFrameTime;
+        lastFrameTime = timestamp;
+
+        // Clamp delta time so switching browser tabs never causes huge jumps
+        const dtMs = Math.min(rawDtMs, 100);
+        const dtSec = dtMs / 1000;
+
+        if (state === GAME_STATES.PLAYING) {
+          moveAccumulator += dtMs;
+          while (moveAccumulator >= currentStepMs && state === GAME_STATES.PLAYING) {
+            moveAccumulator -= currentStepMs;
+            stepSnake();
+          }
+        }
+
+        updateEffects(dtSec);
+        renderGame();
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      // -----------------------------------------------------------------------
+      // 10. EVENT LISTENERS (KEYBOARD, TOUCH SWIPE, D-PAD & BUTTONS)
+      // -----------------------------------------------------------------------
+      function togglePause() {
+        if (state === GAME_STATES.PLAYING) {
+          setGameState(GAME_STATES.PAUSED);
+          synth.playPause(true);
+        } else if (state === GAME_STATES.PAUSED) {
+          lastFrameTime = performance.now();
+          moveAccumulator = 0;
+          setGameState(GAME_STATES.PLAYING);
+          synth.playPause(false);
+        }
+      }
+
+      function handlePrimaryAction() {
+        synth.ensureContext();
+        if (state === GAME_STATES.PAUSED) {
+          togglePause();
+        } else {
+          // Start new game from IDLE or GAME_OVER
+          resetBoard(GAME_STATES.PLAYING);
+          synth.playUiTick();
+        }
+      }
+
+      function flashDpadButton(dirKey) {
+        const matching = dpadButtons.filter((btn) => btn.dataset.dir === dirKey);
+        matching.forEach((btn) => {
+          btn.classList.add('is-pressed');
+          setTimeout(() => btn.classList.remove('is-pressed'), 120);
+        });
+      }
+
+      // Keyboard Controls
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+
+        // Prevent page scrolling on arrow keys and space
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+          e.preventDefault();
+        }
+
+        if (key === 'arrowup' || key === 'w') {
+          queueDirection('UP');
+        } else if (key === 'arrowdown' || key === 's') {
+          queueDirection('DOWN');
+        } else if (key === 'arrowleft' || key === 'a') {
+          queueDirection('LEFT');
+        } else if (key === 'arrowright' || key === 'd') {
+          queueDirection('RIGHT');
+        } else if (key === 'p' || key === 'escape') {
+          if (state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED) {
+            togglePause();
+          }
+        } else if (key === ' ') {
+          if (state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED) {
+            togglePause();
+          } else if (state === GAME_STATES.IDLE || state === GAME_STATES.GAME_OVER) {
+            handlePrimaryAction();
+          }
+        } else if (key === 'r') {
+          resetBoard(GAME_STATES.PLAYING);
+          synth.playUiTick();
+        } else if (key === 'm') {
+          synth.toggleMute();
+        }
+      }, { passive: false });
+
+      // Touch Swipe Controls on the CRT Viewport
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let touchMoved = false;
+      const SWIPE_THRESHOLD = 22;
+
+      crtFrame.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length === 0) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        touchMoved = false;
+        synth.ensureContext();
+      }, { passive: true });
+
+      crtFrame.addEventListener('touchmove', (e) => {
+        if (!e.touches || e.touches.length === 0 || touchMoved) return;
+        const dx = e.touches[0].clientX - touchStartX;
+        const dy = e.touches[0].clientY - touchStartY;
+
+        if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) {
+          return;
+        }
+
+        touchMoved = true;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          queueDirection(dx > 0 ? 'RIGHT' : 'LEFT');
+        } else {
+          queueDirection(dy > 0 ? 'DOWN' : 'UP');
+        }
+      }, { passive: true });
+
+      // On-Screen D-Pad Controls (Touch & Mouse)
+      dpadButtons.forEach((btn) => {
+        const dir = btn.dataset.dir;
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          synth.ensureContext();
+          queueDirection(dir);
+        });
+      });
+
+      // UI Control Buttons
+      primaryActionBtn.addEventListener('click', handlePrimaryAction);
+
+      pauseBtn.addEventListener('click', () => {
+        synth.ensureContext();
+        togglePause();
+      });
+
+      restartBtn.addEventListener('click', () => {
+        synth.ensureContext();
+        resetBoard(GAME_STATES.PLAYING);
+        synth.playUiTick();
+      });
+
+      muteBtn.addEventListener('click', () => {
+        synth.toggleMute();
+      });
+
+      difficultyGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.diff-btn');
+        if (!btn) return;
+        setDifficulty(btn.dataset.mode);
+      });
+
+      // Responsive Canvas Resize Listener
+      window.addEventListener('resize', resizeCanvas);
+
+      // -----------------------------------------------------------------------
+      // 11. INITIALIZATION
+      // -----------------------------------------------------------------------
+      window.addEventListener('DOMContentLoaded', () => {
+        synth.loadMutePreference();
+        loadHighScore();
+        loadDifficultyPreference();
+        resetBoard(GAME_STATES.IDLE);
+        resizeCanvas();
+        lastFrameTime = performance.now();
+        requestAnimationFrame(gameLoop);
+      });
+    })();
+  </script>
+</body>
+</html>
